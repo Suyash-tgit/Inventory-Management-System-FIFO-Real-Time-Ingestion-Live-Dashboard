@@ -1,0 +1,7 @@
+kafka:
+  brokers: ["redpanda:29092"]
+  schemaRegistry:
+    enabled: false
+  
+console:
+  enabled: true

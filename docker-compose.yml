@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: postgres:14
+    container_name: inventory_postgres
+    environment:
+      POSTGRES_DB: inventory_management
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  # Redpanda (Kafka-compatible) - easier than full Kafka setup
+  redpanda:
+    image: redpandadata/redpanda:latest
+    container_name: inventory_redpanda
+    command:
+      - redpanda start
+      - --smp 1
+      - --reserve-memory 0M
+      - --overprovisioned
+      - --node-id 0
+      - --kafka-addr PLAINTEXT://0.0.0.0:29092,OUTSIDE://0.0.0.0:9092
+      - --advertise-kafka-addr PLAINTEXT://redpanda:29092,OUTSIDE://localhost:9092
+      - --pandaproxy-addr 0.0.0.0:8082
+      - --advertise-pandaproxy-addr localhost:8082
+    ports:
+      - "9092:9092"   # Kafka API
+      - "8082:8082"   # HTTP Proxy API
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster info"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Optional: Redpanda Console for Kafka management
+  redpanda-console:
+    image: redpandadata/console:latest
+    container_name: inventory_kafka_console
+    environment:
+      CONFIG_FILEPATH: /tmp/config.yml
+      KAFKA_BROKERS: redpanda:29092
+    ports:
+      - "8080:8080"
+    depends_on:
+      - redpanda
+    restart: unless-stopped
+    volumes:
+      - ./redpanda-console-config.yml:/tmp/config.yml
+    profiles:
+      - console
+
+  # Optional: pgAdmin for database management
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: inventory_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "8081:80"  # Changed from 8080 to avoid conflict with Redpanda Console
+    depends_on:
+      - postgres
+    restart: unless-stopped
+    profiles:
+      - pgadmin
+
+volumes:
+  postgres_data:
